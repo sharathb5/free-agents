@@ -55,7 +55,7 @@ fi
 
 if [[ -f "pyproject.toml" ]]; then
   echo "Installing local package in editable mode."
-  "${VENV_PYTHON}" -m pip install --no-build-isolation -e .
+  "${VENV_PYTHON}" -m pip install -e .
 else
   echo "Installing agent-toolbox from PyPI."
   "${VENV_PYTHON}" -m pip install agent-toolbox

@@ -34,7 +34,8 @@ echo "1.  Backend Tests (pytest)"
 echo "---------------------------"
 if [ -d ".venv" ]; then
     source .venv/bin/activate
-    python -m pytest -q --tb=short 2>&1 | tail -5
+    # Preserve pytest's failure when only its last five output lines are shown.
+    (set -o pipefail; python -m pytest -q --tb=short 2>&1 | tail -5)
     check "Backend tests pass"
 else
     echo -e "${YELLOW}⚠${NC} .venv not found, skipping pytest (run 'make install' first)"
