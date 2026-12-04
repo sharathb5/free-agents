@@ -23,6 +23,8 @@ classifiers = [
 ]
 dependencies = [
     "fastapi>=0.110.0,<1.0.0",
+    # FastAPI native telemetry still uses the pre-1.46 get_logger signature.
+    "opentelemetry-api>=1.45.1,<1.46",
     "uvicorn[standard]>=0.29.0,<1.0.0",
     "pydantic>=2.6.0,<3.0.0",
     "jsonschema>=4.21.0,<5.0.0",
@@ -56,4 +58,4 @@ where = ["."]
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["presets/*.yaml", "examples.json"]
+app = ["presets/*.yaml", "examples.json", "catalog/tools.yaml", "catalog/bundles.yaml"]
