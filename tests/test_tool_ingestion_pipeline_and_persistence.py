@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from app.tool_ingestion.models import ToolCandidate, default_args_schema
@@ -55,14 +56,16 @@ def test_decide_promotion_sets_reasons() -> None:
         confidence=0.9,
         raw_snippet="",
     )
-    bad = good.model_copy(update={"name": "weak", "args_schema": default_args_schema(), "confidence": 0.9})
+    no_arg_schema = default_args_schema()
+    no_arg = good.model_copy(update={"name": "no_args", "args_schema": no_arg_schema})
+    weak = good.model_copy(update={"name": "weak", "args_schema": no_arg_schema, "confidence": 0.82})
 
-    decided, promoted = decide_promotion([good, bad])
-    assert len(promoted) == 1
-    assert promoted[0].name == "search_docs"
+    decided, promoted = decide_promotion([good, no_arg, weak])
+    assert [c.name for c in promoted] == ["search_docs", "no_args"]
     reasons = {c.name: c.promotion_reason for c in decided}
     assert reasons["search_docs"] == "args_schema_strong_promoted"
-    assert reasons["weak"] in {"args_schema_weak_not_promoted", "route_schema_insufficient_not_promoted"}
+    assert reasons["no_args"] == "no_arg_tool_promoted"
+    assert reasons["weak"] == "args_schema_weak_not_promoted"
 
 
 def test_test_path_candidate_not_promoted() -> None:
@@ -163,10 +166,8 @@ def test_run_tool_ingestion_for_repo_shapes_summary() -> None:
 
 
 def test_persistence_inserts_into_sqlite(tmp_path: Path, monkeypatch) -> None:
-    # Use an isolated sqlite file via SUPABASE_DATABASE_URL / DATABASE_URL
     db_path = tmp_path / "test_tools.db"
-    os.environ.pop("SUPABASE_DATABASE_URL", None)
-    os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
+    monkeypatch.setenv("DB_PATH", str(db_path))
 
     init_tool_ingestion_db()
 
@@ -195,12 +196,9 @@ def test_persistence_inserts_into_sqlite(tmp_path: Path, monkeypatch) -> None:
     assert promoted == 1
 
     # Sanity check: read back raw rows via sqlite3
-    import sqlite3
-
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cur = conn.execute("SELECT * FROM tool_candidates")
-    row = cur.fetchone()
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM tool_candidates").fetchone()
     assert row is not None
     assert row["name"] == "compute_x"
     schema = json.loads(row["args_schema_json"])

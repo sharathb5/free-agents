@@ -35,12 +35,12 @@ class FakeRunResult:
 
 
 class FakeRunner:
-    calls: List[Tuple[Any, str]] = []
+    calls: List[Tuple[Any, str, int]] = []
     next_final_output: Any = None
 
     @classmethod
-    def run_sync(cls, agent: Any, prompt: str) -> FakeRunResult:
-        cls.calls.append((agent, prompt))
+    def run_sync(cls, agent: Any, prompt: str, *, max_turns: int) -> FakeRunResult:
+        cls.calls.append((agent, prompt, max_turns))
         return FakeRunResult(final_output=cls.next_final_output)
 
 
@@ -168,6 +168,7 @@ def test_run_specialist_with_openai_agent_calls_runner_and_returns_dict(monkeypa
         "framework_hints": [],
     }
 
+    monkeypatch.setenv("REPO_TO_AGENT_MAX_TURNS", "17")
     result = run_specialist_with_openai_agent(
         REPO_SCOUT_TEMPLATE,
         {"owner": "openai", "repo": "agent-toolbox"},
@@ -176,8 +177,9 @@ def test_run_specialist_with_openai_agent_calls_runner_and_returns_dict(monkeypa
 
     assert RepoScoutOutput.model_validate(result)
     assert len(FakeRunner.calls) == 1
-    _, prompt = FakeRunner.calls[0]
+    _, prompt, max_turns = FakeRunner.calls[0]
     assert "Input JSON" in prompt
+    assert max_turns == 17
 
 
 def test_run_specialist_with_openai_agent_non_supported_template_raises(monkeypatch) -> None:

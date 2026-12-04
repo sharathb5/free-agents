@@ -72,10 +72,14 @@ class ActionContractProvider:
         return ProviderResult(parsed_json=self.action, raw_text=json.dumps(self.action))
 
 
-def _override_provider(app, provider):
+@pytest.fixture
+def override_provider(app, monkeypatch):
     from app.dependencies import get_provider
-    app.dependency_overrides[get_provider] = lambda: provider
-    return get_provider
+
+    def override(provider):
+        monkeypatch.setitem(app.dependency_overrides, get_provider, lambda: provider)
+
+    return override
 
 
 def test_post_agents_evals_creates_suite(app, client, db_path) -> None:
@@ -174,7 +178,7 @@ def test_get_evals_suite_id_returns_suite(app, client, db_path) -> None:
         assert len(data["cases"]) == 1
 
 
-def test_post_evals_run_wait_true_returns_summary(app, client, db_path) -> None:
+def test_post_evals_run_wait_true_returns_summary(client, db_path, override_provider) -> None:
     """POST /evals/{eval_suite_id}/run with wait=true returns eval_run_id and summary."""
     with env_vars({
         "PROVIDER": "stub",
@@ -185,7 +189,7 @@ def test_post_evals_run_wait_true_returns_summary(app, client, db_path) -> None:
     }):
         _init_and_seed(db_path)
         provider = ActionContractProvider({"type": "final", "output": {"ok": True}})
-        _override_provider(app, provider)
+        override_provider(provider)
 
         from app.storage import eval_store
         suite = eval_store.create_eval_suite(
@@ -203,7 +207,7 @@ def test_post_evals_run_wait_true_returns_summary(app, client, db_path) -> None:
         assert data["summary"]["total_cases"] == 1
 
 
-def test_post_evals_run_wait_false_returns_immediately(app, client, db_path) -> None:
+def test_post_evals_run_wait_false_returns_immediately(client, db_path, override_provider) -> None:
     """POST /evals/{eval_suite_id}/run with wait=false returns eval_run_id immediately."""
     with env_vars({
         "PROVIDER": "stub",
@@ -214,37 +218,34 @@ def test_post_evals_run_wait_false_returns_immediately(app, client, db_path) -> 
     }):
         _init_and_seed(db_path)
         provider = ActionContractProvider({"type": "final", "output": {"ok": True}})
-        overridden = _override_provider(app, provider)
-        try:
-            from app.storage import eval_store
-            suite = eval_store.create_eval_suite(
-                "summarizer",
-                "S",
-                [{"name": "c", "input": {}, "expected": {"ok": True}, "matcher": {"type": "exact_json"}}],
-            )
+        override_provider(provider)
+        from app.storage import eval_store
+        suite = eval_store.create_eval_suite(
+            "summarizer",
+            "S",
+            [{"name": "c", "input": {}, "expected": {"ok": True}, "matcher": {"type": "exact_json"}}],
+        )
 
-            resp = client.post(f"/evals/{suite['id']}/run", json={"wait": False})
-            assert resp.status_code == 200
-            data = resp.json()
-            assert "eval_run_id" in data
-            assert data["status"] == "running"
+        resp = client.post(f"/evals/{suite['id']}/run", json={"wait": False})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "eval_run_id" in data
+        assert data["status"] == "running"
 
-            eval_run_id = data["eval_run_id"]
-            for _ in range(20):
-                time.sleep(0.15)
-                get_resp = client.get(f"/eval-runs/{eval_run_id}")
-                if get_resp.status_code == 200:
-                    run_data = get_resp.json()
-                    if run_data["status"] in ("succeeded", "failed"):
-                        assert run_data["status"] == "succeeded"
-                        break
-            else:
-                pytest.fail("Eval run did not complete within timeout")
-        finally:
-            app.dependency_overrides.pop(overridden, None)
+        eval_run_id = data["eval_run_id"]
+        for _ in range(20):
+            time.sleep(0.15)
+            get_resp = client.get(f"/eval-runs/{eval_run_id}")
+            if get_resp.status_code == 200:
+                run_data = get_resp.json()
+                if run_data["status"] in ("succeeded", "failed"):
+                    assert run_data["status"] == "succeeded"
+                    break
+        else:
+            pytest.fail("Eval run did not complete within timeout")
 
 
-def test_get_eval_runs_id_returns_run(app, client, db_path) -> None:
+def test_get_eval_runs_id_returns_run(client, db_path, override_provider) -> None:
     """GET /eval-runs/{eval_run_id} returns run status and summary."""
     with env_vars({
         "PROVIDER": "stub",
@@ -255,7 +256,7 @@ def test_get_eval_runs_id_returns_run(app, client, db_path) -> None:
     }):
         _init_and_seed(db_path)
         provider = ActionContractProvider({"type": "final", "output": {}})
-        _override_provider(app, provider)
+        override_provider(provider)
 
         from app.storage import eval_store
         suite = eval_store.create_eval_suite("summarizer", "S", [{"name": "c", "input": {}, "expected": {}, "matcher": {"type": "exact_json"}}])
@@ -270,7 +271,7 @@ def test_get_eval_runs_id_returns_run(app, client, db_path) -> None:
         assert "summary" in data
 
 
-def test_get_eval_runs_id_results_returns_case_results(app, client, db_path) -> None:
+def test_get_eval_runs_id_results_returns_case_results(client, db_path, override_provider) -> None:
     """GET /eval-runs/{eval_run_id}/results returns case results."""
     with env_vars({
         "PROVIDER": "stub",
@@ -281,7 +282,7 @@ def test_get_eval_runs_id_results_returns_case_results(app, client, db_path) -> 
     }):
         _init_and_seed(db_path)
         provider = ActionContractProvider({"type": "final", "output": {"x": 1}})
-        _override_provider(app, provider)
+        override_provider(provider)
 
         from app.storage import eval_store
         suite = eval_store.create_eval_suite(

@@ -197,7 +197,7 @@ def test_invoke_returns_valid_output_with_stub_provider(client, preset_id, input
         }
     ):
         resp = client.post("/invoke", json=input_body)
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         data = resp.json()
 
         assert "output" in data
@@ -681,8 +681,8 @@ def test_invoke_with_valid_session_and_events_prompt_contains_stored_content(
 
 def test_invoke_memory_truncation_max_messages_two(client, app, session_db_path):
     """
-    T9: With a preset that has max_messages=2 and a session with more than 2 events,
-    the prompt must include at most 2 (last N) events.
+    T9: When the preset limit and recent-message floor are both 2,
+    the prompt includes only the two newest events.
     """
     with env_vars(
         {
@@ -690,6 +690,7 @@ def test_invoke_memory_truncation_max_messages_two(client, app, session_db_path)
             "PROVIDER": "stub",
             "AGENT_PRESET": "summarizer",
             "SESSION_DB_PATH": session_db_path,
+            "AGENT_MEMORY_RECENT_K": "2",
         }
     ):
         create = client.post("/sessions")
@@ -720,11 +721,7 @@ def test_invoke_memory_truncation_max_messages_two(client, app, session_db_path)
 
             app.dependency_overrides.pop(get_provider, None)
     assert resp.status_code == 200
-    # Preset must support memory with max_messages=2; prompt must contain at most 2 of the markers.
-    count_in_prompt = sum(1 for m in markers if m in cap.captured_prompt)
-    assert count_in_prompt <= 2, (
-        "With max_messages=2, prompt must include at most 2 stored events (last N)."
-    )
+    assert [marker for marker in markers if marker in cap.captured_prompt] == markers[-2:]
 
 
 def test_invoke_when_session_store_write_fails_still_200_success_envelope(
