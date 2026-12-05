@@ -50,7 +50,15 @@ def test_print_doctor_reports_runtime_info(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(cli.shutil, "which", lambda _name: "/tmp/agent-toolbox")
-    monkeypatch.setattr(cli.subprocess, "check_output", lambda *_args, **_kwargs: "pip X.Y.Z")
+    real_check_output = cli.subprocess.check_output
+
+    def fake_check_output(cmd, *args, **kwargs):
+        # Only stub the doctor pip probe; platform.platform() also uses check_output.
+        if isinstance(cmd, (list, tuple)) and "-m" in cmd and "pip" in cmd:
+            return "pip X.Y.Z"
+        return real_check_output(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(cli.subprocess, "check_output", fake_check_output)
 
     cli._print_doctor()
     output = capsys.readouterr().out
