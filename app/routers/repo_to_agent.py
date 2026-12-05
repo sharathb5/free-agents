@@ -8,6 +8,7 @@ background thread. Clients poll GET /runs/{run_id} and GET /runs/{run_id}/result
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import Any, Dict, Optional
 
@@ -93,6 +94,15 @@ async def create_repo_to_agent_run(request: Request) -> JSONResponse:
             422,
             "INPUT_VALIDATION_ERROR",
             f"execution_backend must be 'openai' or 'internal', got {execution_backend!r}",
+        )
+    if execution_backend == "openai" and not (
+        os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("OPENAI_ADMIN_KEY", "").strip()
+    ):
+        return _agents_error(
+            503,
+            "PROVIDER_NOT_CONFIGURED",
+            "OpenAI credentials are required for the OpenAI repo-to-agent backend. "
+            "Configure OPENAI_API_KEY on the server or select the internal backend.",
         )
 
     run_store.init_run_db()
