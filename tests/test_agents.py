@@ -24,8 +24,12 @@ def app():
 
 
 @pytest.fixture
-def client(app):
-    return TestClient(app)
+def client(app, tmp_path, monkeypatch):
+    db_path = str(tmp_path / "registry.sqlite3")
+    monkeypatch.setenv("DB_PATH", db_path)
+    monkeypatch.setenv("SESSION_DB_PATH", db_path)
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 # --- R1 / T1: GET /agents returns 200, body has key "agents", value is array ---

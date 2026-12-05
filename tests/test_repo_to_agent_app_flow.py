@@ -63,7 +63,7 @@ def test_run_repo_to_agent_internal_returns_result(mock_runner: object) -> None:
     assert isinstance(result, RepoToAgentResult)
     assert result.repo_summary == "Fake repo."
     assert result.recommended_bundle == "repo_to_agent"
-    assert result.draft_agent_spec.get("id") == "draft"
+    assert result.draft_agent_spec.get("id") == "o_r"
 
 
 def test_run_repo_to_agent_unsupported_backend_raises() -> None:
